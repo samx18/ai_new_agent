@@ -1,0 +1,40 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Cache directories
+.cache/
+
+# Output files
+output/
+*.md
+
+# Temp files and directories
+tmp/
+temp/
+*.tmp
+*.temp
+*.log
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Hidden files and directories (except .gitignore)
+.*
+!.gitignore
+
+# uv lock file (optional, can be committed)
+# uv.lock
