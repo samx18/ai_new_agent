@@ -42,14 +42,6 @@ def _parse_date(entry: dict) -> datetime | None:
     return None
 
 
-def _is_within_lookback(date: datetime | None, lookback_days: int) -> bool:
-    """Check if date is within lookback period."""
-    if date is None:
-        return True  # Include articles with unknown dates
-    cutoff = datetime.now() - timedelta(days=lookback_days)
-    return date >= cutoff
-
-
 @exponential_backoff(
     max_retries=Settings.MAX_RETRIES,
     base_delay=Settings.BASE_DELAY,
@@ -104,9 +96,11 @@ async def _fetch_feed(
     for entry in feed.entries[: Settings.MAX_ARTICLES_PER_SOURCE]:
         pub_date = _parse_date(entry)
 
-        # Skip articles outside lookback period
-        if not _is_within_lookback(pub_date, Settings.LOOKBACK_DAYS):
-            continue
+        # Skip articles outside lookback period (use hours now)
+        if pub_date:
+            cutoff = datetime.now() - timedelta(hours=Settings.LOOKBACK_HOURS)
+            if pub_date < cutoff:
+                continue
 
         # Extract article data
         title = entry.get("title", "").strip()
@@ -124,7 +118,7 @@ async def _fetch_feed(
                 title=_strip_html(title),
                 url=link,
                 source_name=source.name,
-                category=source.category.value,
+                category=source.reference_category,  # Agent will re-categorize based on content
                 published_date=pub_date,
                 summary=clean_summary,
                 author=author if author else None,
@@ -160,11 +154,10 @@ async def fetch_rss_feeds(sources_json: str) -> str:
     for src in sources_data:
         source_type = SourceType(src["source_type"])
         if source_type in (SourceType.RSS, SourceType.ATOM):
-            from ..config import SourceCategory
             sources.append(NewsSource(
                 name=src["name"],
                 url=src["url"],
-                category=SourceCategory(src["category"]),
+                reference_category=src.get("reference_category", "General"),
                 source_type=source_type,
             ))
 

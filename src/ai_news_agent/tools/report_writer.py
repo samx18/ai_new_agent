@@ -28,6 +28,7 @@ def _generate_article_markdown(article: dict) -> str:
     date = _format_date(article.get("published_date"))
     summary = article.get("summary", "")
     author = article.get("author", "")
+    tldr = article.get("tldr", "")
     takeaways = article.get("takeaways", [])
 
     lines = [
@@ -36,6 +37,11 @@ def _generate_article_markdown(article: dict) -> str:
         f"**Source:** {source} | **Date:** {date}" + (f" | **Author:** {author}" if author else ""),
         "",
     ]
+
+    # Add TLDR if present
+    if tldr:
+        lines.append(f"**TLDR:** {tldr}")
+        lines.append("")
 
     if summary:
         # Show full summary for better context
@@ -57,16 +63,18 @@ def _categorize_articles(articles: list[dict]) -> dict[str, list[dict]]:
     """Group articles by category."""
     categorized: dict[str, list[dict]] = {
         SourceCategory.FOUNDATION_MODELS.value: [],
-        SourceCategory.AI_HARDWARE.value: [],
-        SourceCategory.GENERAL_NEWS.value: [],
+        SourceCategory.AI_INFRASTRUCTURE.value: [],
+        SourceCategory.AI_BUSINESS.value: [],
+        SourceCategory.AI_DISCUSSIONS.value: [],
     }
 
     for article in articles:
-        category = article.get("category", SourceCategory.GENERAL_NEWS.value)
+        category = article.get("category", SourceCategory.AI_DISCUSSIONS.value)
         if category in categorized:
             categorized[category].append(article)
         else:
-            categorized[SourceCategory.GENERAL_NEWS.value].append(article)
+            # Default to AI Discussions for unknown categories
+            categorized[SourceCategory.AI_DISCUSSIONS.value].append(article)
 
     return categorized
 
@@ -82,14 +90,17 @@ def write_briefing_report(
 
     Creates an AI Daily Briefing markdown file organized by category,
     with executive summaries and individual article listings.
+    Limited to 10 articles maximum per section.
 
     Args:
         articles_json: JSON string containing array of deduplicated articles.
             Each article should have: title, url, source_name, category,
-            published_date, summary.
+            published_date, summary, tldr (short summary of what it is and why it matters),
+            and takeaways (array of key points).
         summaries_json: JSON string containing executive summaries per category.
             Should be a dict with category names as keys and summary strings as values.
-            Example: {"Foundation Models & Agentic AI": "This week saw...", ...}
+            Categories: "Foundation Models & Agentic AI", "AI Infrastructure",
+            "AI Business & Economy", "Top AI Discussions"
         output_dir: Optional output directory path. Defaults to Settings.OUTPUT_DIR.
 
     Returns:
@@ -117,15 +128,23 @@ def write_briefing_report(
     # Category order for the report
     category_order = [
         SourceCategory.FOUNDATION_MODELS.value,
-        SourceCategory.AI_HARDWARE.value,
-        SourceCategory.GENERAL_NEWS.value,
+        SourceCategory.AI_INFRASTRUCTURE.value,
+        SourceCategory.AI_BUSINESS.value,
+        SourceCategory.AI_DISCUSSIONS.value,
     ]
 
     stats = {}
+    max_articles = Settings.MAX_ARTICLES_PER_SECTION
 
     for category in category_order:
         articles = categorized[category]
-        stats[category] = len(articles)
+        total_count = len(articles)
+        # Limit to max articles per section
+        display_articles = articles[:max_articles]
+        stats[category] = {
+            "displayed": len(display_articles),
+            "total": total_count,
+        }
 
         report_lines.append(f"## {category}")
         report_lines.append("")
@@ -138,10 +157,13 @@ def write_briefing_report(
             report_lines.append("")
 
         # Add articles
-        if articles:
+        if display_articles:
             report_lines.append("### Articles")
             report_lines.append("")
-            for article in articles:
+            if total_count > max_articles:
+                report_lines.append(f"*Showing {max_articles} of {total_count} articles*")
+                report_lines.append("")
+            for article in display_articles:
                 report_lines.append(_generate_article_markdown(article))
         else:
             report_lines.append("*No articles in this category for today.*")
@@ -151,13 +173,17 @@ def write_briefing_report(
         report_lines.append("")
 
     # Footer
+    total_displayed = sum(s["displayed"] for s in stats.values())
+    total_articles = sum(s["total"] for s in stats.values())
+
     report_lines.extend([
         "## Statistics",
         "",
-        f"- **Total articles:** {len(articles_data)}",
-        f"- **Foundation Models & Agentic AI:** {stats.get(SourceCategory.FOUNDATION_MODELS.value, 0)}",
-        f"- **AI Hardware:** {stats.get(SourceCategory.AI_HARDWARE.value, 0)}",
-        f"- **General AI News:** {stats.get(SourceCategory.GENERAL_NEWS.value, 0)}",
+        f"- **Total articles displayed:** {total_displayed}" + (f" (of {total_articles} found)" if total_articles > total_displayed else ""),
+        f"- **Foundation Models & Agentic AI:** {stats.get(SourceCategory.FOUNDATION_MODELS.value, {}).get('displayed', 0)}",
+        f"- **AI Infrastructure:** {stats.get(SourceCategory.AI_INFRASTRUCTURE.value, {}).get('displayed', 0)}",
+        f"- **AI Business & Economy:** {stats.get(SourceCategory.AI_BUSINESS.value, {}).get('displayed', 0)}",
+        f"- **Top AI Discussions:** {stats.get(SourceCategory.AI_DISCUSSIONS.value, {}).get('displayed', 0)}",
         "",
         "---",
         "",

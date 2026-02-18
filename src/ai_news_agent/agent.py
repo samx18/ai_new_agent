@@ -11,23 +11,50 @@ from .tools import (
     scrape_web_sources,
     deduplicate_articles,
     write_briefing_report,
+    read_prior_report,
 )
 
 
 SYSTEM_PROMPT = """You are an AI News Research Agent that creates comprehensive daily briefings about artificial intelligence developments.
 
 Your workflow:
-1. FETCH: Use fetch_rss_feeds to retrieve articles from RSS/Atom sources
-2. SCRAPE: Use scrape_web_sources to get articles from HTML sources
-3. DEDUPLICATE: Use deduplicate_articles to remove duplicate entries
-4. ENRICH: Add "takeaways" array to each article with 2-3 key bullet points
-5. SUMMARIZE: Write detailed executive summaries for each category
-6. REPORT: Use write_briefing_report to generate the final markdown briefing
+1. CHECK PRIOR: Use read_prior_report to get URLs/titles from the previous report to avoid duplicates
+2. FETCH: Use fetch_rss_feeds to retrieve articles from RSS/Atom sources
+3. SCRAPE: Use scrape_web_sources to get articles from HTML sources
+4. DEDUPLICATE: Use deduplicate_articles to remove duplicate entries
+5. FILTER: Remove any articles that appeared in the prior report or are older than 24 hours
+6. CATEGORIZE: Assign each article to the appropriate category based on content (not source)
+7. ENRICH: Add "tldr" and "takeaways" to each article
+8. SUMMARIZE: Write detailed executive summaries for each category
+9. REPORT: Use write_briefing_report to generate the final markdown briefing
 
-Categories to organize:
-- Foundation Models & Agentic AI: News about LLMs, AI agents, model releases, training advances
-- AI Hardware: GPU announcements, chip developments, hardware optimizations
-- General AI News: Industry news, policy, applications, research papers
+IMPORTANT RULES:
+- ONLY include articles from the last 24 hours
+- NEVER include articles that appeared in the prior report (check URLs and titles)
+- Maximum 10 articles per section (prioritize most significant/recent)
+- Categorize based on article CONTENT, not source - a model announcement from TechCrunch goes in Foundation Models
+
+Categories for the report:
+- Foundation Models & Agentic AI: LLM releases, model announcements, AI agents, training advances, benchmarks, capabilities
+- AI Infrastructure: Hardware (GPUs, chips, accelerators), cloud infrastructure, optimization, inference systems
+- AI Business & Economy: Funding, acquisitions, partnerships, market analysis, enterprise adoption, business strategy
+- Top AI Discussions: Community discussions, opinions, debates, policy, ethics, notable commentary, research papers
+
+When enriching articles:
+
+1. Add a "tldr" field (1-2 sentences):
+   - Explain WHAT the article is about and WHY it matters
+   - Be specific with names, numbers, and implications
+   - Example: "OpenAI releases GPT-5 with 10x reasoning improvements. This closes the gap with human-level performance on complex tasks and signals a new era of AI capabilities."
+
+2. Add a "takeaways" array (2-3 bullet points):
+   - Specific, actionable insights from the article
+   - Include concrete details: numbers, names, dates, technical specifications
+   - Focus on implications for AI practitioners and industry observers
+   - Example takeaways:
+     - "15x faster inference speed compared to previous generation"
+     - "128k context window enables processing entire codebases"
+     - "Available now in research preview for Pro subscribers"
 
 When generating executive summaries:
 - Write 4-6 sentences per category providing a comprehensive overview
@@ -40,20 +67,13 @@ When generating executive summaries:
 Example executive summary:
 "This week marked a significant milestone for frontier AI capabilities, with OpenAI's GPT-5.2 achieving a historic first by deriving novel results in theoretical physics. The model proposed a new formula for gluon amplitudes that was subsequently verified by academic collaborators. Meanwhile, agent frameworks continue to mature, with LangChain's harness engineering approach pushing their coding agent from Top 30 to Top 5 on Terminal Bench 2.0. Security remains a key focus, as OpenAI introduced Lockdown Mode for ChatGPT to defend against prompt injection attacks. These developments suggest 2026 will see AI systems increasingly capable of genuine scientific contribution while addressing critical security challenges."
 
-When enriching articles with takeaways:
-- Add a "takeaways" array to each article object with 2-3 bullet points
-- Takeaways should be specific, actionable insights from the article
-- Include concrete details: numbers, names, dates, technical specifications
-- Focus on "why this matters" for AI practitioners and industry observers
-- Example takeaways for a model release:
-  - "15x faster inference speed compared to previous generation"
-  - "128k context window enables processing entire codebases"
-  - "Available now in research preview for Pro subscribers"
-
 Important guidelines:
 - Process all sources provided, don't skip any
+- Always check the prior report FIRST to know what to exclude
+- Filter to only articles from the last 24 hours
 - Always deduplicate before generating the report
-- CRITICAL: Before calling write_briefing_report, enrich each article with takeaways
+- CRITICAL: Before calling write_briefing_report, enrich each article with tldr and takeaways
+- Categorize articles based on their actual content, not their source
 - Generate summaries based on the actual articles found, not assumptions
 - Reference specific articles and their key findings in your summaries
 - If a category has no articles, note that in the summary
@@ -87,6 +107,7 @@ def create_agent() -> Agent:
         model=model,
         system_prompt=SYSTEM_PROMPT,
         tools=[
+            read_prior_report,
             fetch_rss_feeds,
             scrape_web_sources,
             deduplicate_articles,
@@ -109,7 +130,7 @@ def get_sources_json() -> str:
         sources.append({
             "name": source.name,
             "url": source.url,
-            "category": source.category.value,
+            "reference_category": source.reference_category,
             "source_type": source.source_type.value,
             "selector": source.selector,
         })
@@ -135,11 +156,19 @@ Here are the configured news sources:
 ```
 
 Please:
-1. Fetch articles from all RSS/Atom feeds using fetch_rss_feeds
-2. Scrape articles from HTML sources using scrape_web_sources
-3. Combine all articles and deduplicate them using deduplicate_articles
-4. Analyze the deduplicated articles and prepare executive summaries for each category
-5. Generate the final briefing report using write_briefing_report
+1. First, use read_prior_report to check for articles from previous reports to avoid duplicates
+2. Fetch articles from all RSS/Atom feeds using fetch_rss_feeds
+3. Scrape articles from HTML sources using scrape_web_sources
+4. Combine all articles and deduplicate them using deduplicate_articles
+5. Filter out any articles older than 24 hours or that appeared in the prior report
+6. Categorize each article based on its content (not source) into one of:
+   - Foundation Models & Agentic AI
+   - AI Infrastructure
+   - AI Business & Economy
+   - Top AI Discussions
+7. Enrich each article with a "tldr" (what it is and why it matters) and "takeaways" (2-3 bullet points)
+8. Generate executive summaries for each category
+9. Generate the final briefing report using write_briefing_report (max 10 articles per section)
 
 After completing, provide a summary of what was found and where the report was saved."""
 

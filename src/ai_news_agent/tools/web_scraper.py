@@ -93,7 +93,7 @@ def _extract_article_from_element(
         title=title,
         url=url,
         source_name=source.name,
-        category=source.category.value,
+        category=source.reference_category,  # Agent will re-categorize based on content
         published_date=published_date,
         summary=summary[:500] if summary else None,
     )
@@ -197,11 +197,10 @@ async def scrape_web_sources(sources_json: str) -> str:
     for src in sources_data:
         source_type = SourceType(src["source_type"])
         if source_type == SourceType.HTML_SCRAPE:
-            from ..config import SourceCategory
             sources.append(NewsSource(
                 name=src["name"],
                 url=src["url"],
-                category=SourceCategory(src["category"]),
+                reference_category=src.get("reference_category", "General"),
                 source_type=source_type,
                 selector=src.get("selector"),
             ))
