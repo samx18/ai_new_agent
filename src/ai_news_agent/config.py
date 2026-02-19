@@ -35,7 +35,7 @@ class NewsSource:
 def _detect_source_type(url: str) -> SourceType:
     """Detect the source type based on URL patterns."""
     url_lower = url.lower()
-    if any(ext in url_lower for ext in ['.xml', '/rss', '/feed', '/atom', 'rss/', 'feed/']):
+    if any(ext in url_lower for ext in ['.xml', '.rss', '/rss', '/feed', '/atom', 'rss/', 'feed/']):
         if 'atom' in url_lower:
             return SourceType.ATOM
         return SourceType.RSS

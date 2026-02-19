@@ -11,9 +11,8 @@ ENV/
 # Cache directories
 .cache/
 
-# Output files
-output/
-*.md
+# Output files (reports are generated here)
+output/*.md
 
 # Temp files and directories
 tmp/
@@ -35,6 +34,11 @@ Thumbs.db
 # Hidden files and directories (except .gitignore)
 .*
 !.gitignore
+
+# Secrets (API keys, credentials)
+secrets.env
+*.secret
+*.secrets
 
 # uv lock file (optional, can be committed)
 # uv.lock
